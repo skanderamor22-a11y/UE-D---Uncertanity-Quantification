@@ -53,6 +53,7 @@ On gamma noise, Gaussian intervals μ ± 1.645σ are badly calibrated (the noise
 sujet_projet_deep_learning_incertitude.ipynb   notebook with the four parts (code and comments in French)
 figs_slides/                                   figures exported from the notebook (part1_… to part4_…)
 presentation.pdf                               slides of the oral presentation (English)
+Uncertainty Quantification in 9 slides.pdf     short visual version of the presentation
 report.pdf / report.tex                        2-page report (LaTeX, compiles with the figures in figs_slides/)
 ```
 
