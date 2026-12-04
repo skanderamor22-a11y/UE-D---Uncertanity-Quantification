@@ -56,6 +56,7 @@ report/report.pdf                              2-page report
 report/report.tex                              LaTeX source (uses the figures in ../figures/)
 slides/presentation_full.pdf                   full presentation (22 slides, English)
 slides/presentation_short.pdf                  short visual presentation (9 slides, English)
+Presentation_Sujet.pdf                         project subject given by the teacher
 ```
 
 ## Running the notebook
