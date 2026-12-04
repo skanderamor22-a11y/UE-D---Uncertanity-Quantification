@@ -1,0 +1,101 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=2cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\graphicspath{{../figures/}{figures/}}
+\usepackage{booktabs}
+\usepackage{subcaption}
+\usepackage[hidelinks]{hyperref}
+\usepackage{titlesec}
+\titlespacing*{\section}{0pt}{8pt}{3pt}
+\setlength{\parskip}{3pt}
+\setlength{\parindent}{0pt}
+
+\title{\vspace{-1.2cm}Uncertainty Quantification with Neural Networks\\[2pt]\large From the Gaussian likelihood to quantile regression}
+\author{Skander Amor \qquad Malak Milib\\[2pt]\small UE D Deep Learning, IMT Atlantique}
+\date{\small November 2026}
+
+\begin{document}
+\maketitle
+\vspace{-0.6cm}
+
+\section{Problem}
+A regression network usually returns a single value $\hat y$ for each input $x$, with no indication of how far the true value may be. Our goal is to make a small network predict its own uncertainty, i.e.\ an interval around its prediction whose width can depend on $x$. We compare a \emph{parametric} approach, which assumes Gaussian noise and learns its variance, with a \emph{non-parametric} one, which predicts quantiles directly. All experiments use synthetic 1D data, so the true noise is known.
+
+\section{Parametric approach: Gaussian negative log-likelihood}
+We assume $y \mid x \sim \mathcal{N}(\mu(x), \sigma^2(x))$. The mean squared error cannot be used to learn $\sigma$, since $\sigma$ does not appear in it and receives no gradient. Instead we minimise the negative log-likelihood (NLL), the constant $\tfrac12\log 2\pi$ being dropped:
+\begin{equation}
+\mathrm{NLL} = \frac{1}{n}\sum_{i=1}^{n} \left[\frac12 \log \sigma^2(x_i) + \frac{(y_i-\mu(x_i))^2}{2\sigma^2(x_i)}\right].
+\end{equation}
+The second term penalises an overconfident model (small $\sigma$, large error), the first one a model that is vague everywhere. For a fixed $\mu$, the optimum is reached when $\sigma^2$ equals the mean squared residual. The variance is predicted as $\sigma^2 = \exp(s)$, where $s$ is a raw network output, so that it stays strictly positive; a ReLU could return exactly $0$ and make $\log\sigma^2$ diverge.
+
+\textbf{Model 1, constant variance.} Data: 100 points, $y = x + \varepsilon$, $\varepsilon \sim \mathcal{N}(0, 0.5^2)$. One linear layer gives $\mu(x) = ax+b$ and a single learned parameter $\log\sigma^2$ is shared by all points.
+
+\textbf{Model 2, variance depending on $x$.} Data: 1,000 points, $x \sim \mathcal{N}(0,1)$, $y = x + \varepsilon$, $\varepsilon \sim \mathcal{N}(0, x^2)$. An MLP $1 \to 32 \to 2$ with one hidden ReLU layer outputs $\mu(x)$ and $\log\sigma^2(x)$. The hidden non-linearity is needed because the true $\sigma(x) = |x|$ is V-shaped, and $|x| = \mathrm{ReLU}(x) + \mathrm{ReLU}(-x)$.
+
+Both models are trained with Adam.
+
+\section{Non-parametric approach: quantile regression}
+The quantile $Q_\tau$ is the value below which a fraction $\tau$ of the data falls. The same MLP, now with five outputs, predicts $Q_5, Q_{25}, Q_{50}, Q_{75}, Q_{95}$ and is trained on the sum of the pinball losses
+\begin{equation}
+L_\tau(y, q) = \max\big(\tau (y-q),\ (\tau-1)(y-q)\big).
+\end{equation}
+For $\tau = 0.95$, a point above $q$ costs $0.95$ per unit of error and a point below only $0.05$. Raising $q$ lowers the loss as long as $\tau\,P(y>q) > (1-\tau)\,P(y<q)$, so the minimum is reached when $P(y<q) = \tau$, whatever the shape of the noise: no distribution is assumed. We test it on the data of model 2, then on skewed noise: a centred gamma law (shape 2, scale 1), which has a hard floor at $-2$ and a long right tail.
+
+\section{Results}
+\begin{table}[h]
+\centering\small
+\begin{tabular}{@{}lcc@{\hspace{0.8cm}}lcccc@{}}
+\toprule
+\multicolumn{3}{c}{Model 1 (5,000 iterations)} & \multicolumn{5}{c}{Share of points below the predicted $Q_\tau$} \\
+\cmidrule(r{0.8cm}){1-3}\cmidrule(l){4-8}
+Parameter & Learned & True & Level & Target & \shortstack{Quantiles\\Gaussian noise} & \shortstack{Quantiles\\gamma noise} & \shortstack{NLL model\\gamma noise} \\
+\midrule
+slope $a$ & 0.98 & 1 & $Q_5$ & 5\% & 4.7\% & 4.7\% & 0.2\% \\
+intercept $b$ & 0.17 & 0 & $Q_{25}$ & 25\% & 23.0\% & 23.0\% & 27.9\% \\
+$\sigma$ & 0.51 & 0.5 & $Q_{50}$ & 50\% & 47.3\% & 49.1\% & 58.5\% \\
+ & & & $Q_{75}$ & 75\% & 73.4\% & 74.8\% & 78.8\% \\
+ & & & $Q_{95}$ & 95\% & 95.1\% & 95.0\% & 93.0\% \\
+\bottomrule
+\end{tabular}
+\caption{Learned parameters of model 1, and calibration of the quantile model (pinball loss) and of the Gaussian model 2 (NLL), whose quantiles are $\mu + z_\tau \sigma$.}
+\label{tab:res}
+\end{table}
+
+\vspace{-0.3cm}
+\textbf{Model 1} recovers the line and the noise level (Table~\ref{tab:res}, Figure~\ref{fig:res}a); 94\% of the points fall in $\mu \pm 2\sigma$ (target 95\%). A first run of 2,000 iterations had not converged and gave $\sigma = 0.73$: the loss was still decreasing.
+
+\textbf{Model 2} is well calibrated: 67.6\% of the points fall in $\mu \pm \sigma$ (target 68\%) and 95.5\% in $\mu \pm 2\sigma$ (target 95\%). The predicted $\sigma(x)$ follows $|x|$ where the data are dense and drifts for $|x| > 2.5$, where there are few training points (Figure~\ref{fig:res}b).
+
+\textbf{Generalisation.} All the shares above are measured on the training points, where the losses partly enforce them: at the optimum of the pinball loss, a fraction $\tau$ of the training points lies below $Q_\tau$. We therefore drew 1,000 new points from each distribution. On these unseen points, model 2 gives 66.0\% in $\mu\pm\sigma$ and 94.2\% in $\mu\pm2\sigma$, and the quantile model gives 6.0 / 25.6 / 48.6 / 74.2 / 95.3\% on Gaussian noise and 5.3 / 23.6 / 50.4 / 76.2 / 93.5\% on gamma noise: every level stays within 2 points of its target, so the calibration is not an artefact of training.
+
+\textbf{Quantile model.} On Gaussian noise it is as well calibrated as model 2, so dropping the Gaussian assumption costs nothing. On gamma noise, we trained both models on the same data with the same architecture; only the loss differs. The Gaussian model learns a sensible $\mu$ and $\sigma$, but its quantiles $\mu + z_\tau\sigma$ are symmetric while the noise is not: only 0.2\% of the points fall below its $Q_5$, which lies under the floor of the noise, 58.5\% below its median and 93.0\% below its $Q_{95}$ (Table~\ref{tab:res}). Its median is the mean $\mu$, on average $0.30$ above the true median, which the long right tail pulls below the mean. The quantile model stays within 2 points of every target and its median is only $0.03$ off: its band is tight below and stretched above, like the noise (Figure~\ref{fig:res}c).
+
+\begin{figure}[h]
+\centering
+\begin{subfigure}{0.31\textwidth}\centering
+\includegraphics[width=\linewidth]{part1_result.png}
+\caption{Model 1: constant bands.}
+\end{subfigure}\hfill
+\begin{subfigure}{0.31\textwidth}\centering
+\includegraphics[width=\linewidth]{part2_result.png}
+\caption{Model 2: bands that follow $|x|$.}
+\end{subfigure}\hfill
+\begin{subfigure}{0.31\textwidth}\centering
+\includegraphics[width=\linewidth]{part4_median_q25_q75.png}
+\caption{Gamma noise: NLL model (red) vs quantile model (green).}
+\end{subfigure}
+\caption{Predicted uncertainty bands for the three experiments (notebook figures).}
+\label{fig:res}
+\end{figure}
+
+\section{Discussion and conclusion}
+The likelihood lets a network learn its own uncertainty, which the MSE cannot do, and gives calibrated intervals as long as the noise is close to Gaussian. When it is not, Gaussian intervals are systematically wrong, while quantiles learned with the pinball loss stay calibrated without any assumption on the noise. Quantile regression has its own limits: nothing forces $Q_5 < Q_{50} < Q_{95}$, so the curves may cross with few points; a few quantiles only describe part of the distribution; and, as for $\sigma(x)$, the predictions are unreliable far from the training data. Natural extensions are mixture density networks, flexible enough for skewed noise, and applications such as medical data, where a model that says it is unsure tells the clinician when to double-check.
+
+\vspace{-0.1cm}
+{\small
+\textbf{Reference.} A.~F.~Psaros, X.~Meng, Z.~Zou, L.~Guo, G.~E.~Karniadakis, \emph{Uncertainty quantification in scientific machine learning: Methods, metrics, and comparisons}, J.\ Comput.\ Phys.\ 477 (2023) 111902.}
+\end{document}

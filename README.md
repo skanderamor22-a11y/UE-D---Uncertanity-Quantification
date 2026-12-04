@@ -45,16 +45,17 @@ Key formulas:
 | Q75 | 75% | 73.4% | 74.8% |
 | Q95 | 95% | 95.1% | 95.0% |
 
-On gamma noise, Gaussian intervals μ ± 1.645σ are badly calibrated (the noise never goes below −2, while the Gaussian Q5 goes down to −2.33). The quantiles stay calibrated because the pinball loss assumes no distribution.
+On gamma noise, the Gaussian model 2 trained with the NLL on the same data is badly calibrated: 0.2% of the points below its Q5, 58.5% below its median and 93.0% below its Q95, because its intervals μ + zσ are symmetric while the noise is not. Its median is 0.30 above the true one, against 0.03 for the quantile model, which stays calibrated because the pinball loss assumes no distribution.
 
 ## Repository layout
 
 ```
 sujet_projet_deep_learning_incertitude.ipynb   notebook with the four parts (code and comments in French)
-figs_slides/                                   figures exported from the notebook (part1_… to part4_…)
-presentation.pdf                               slides of the oral presentation (English)
-Uncertainty Quantification in 9 slides.pdf     short visual version of the presentation
-report.pdf / report.tex                        2-page report (LaTeX, compiles with the figures in figs_slides/)
+figures/                                       figures exported by the notebook (part1_… to part4_…)
+report/report.pdf                              2-page report
+report/report.tex                              LaTeX source (uses the figures in ../figures/)
+slides/presentation_full.pdf                   full presentation (22 slides, English)
+slides/presentation_short.pdf                  short visual presentation (9 slides, English)
 ```
 
 ## Running the notebook
